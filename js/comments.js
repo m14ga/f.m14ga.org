@@ -1,36 +1,21 @@
 // 防止请求期间重复提交（连点按钮、连按回车都会命中）
 let commentBusy = false;
 
-// 评论是纯文本：渲染时一律走 textContent，不需要也不应该做 HTML 转义。
-// 但历史评论在写入时被转义过（以及服务端可能仍会转义 &），库里残留着
-// &amp; / &lt; / &quot; 这类实体，直接 textContent 出来就是一串源码。
-// 这里在展示前统一还原一次；单次 replace 不会二次解码，新写入的纯文本不受影响。
-const COMMENT_ENTITY_MAP = {
-	"&amp;": "&",
-	"&lt;": "<",
-	"&gt;": ">",
-	"&quot;": "\"",
-	"&#39;": "'",
-	"&#x27;": "'",
-	"&#X27;": "'",
-	"&apos;": "'"
-};
-function decodeCommentText(text) {
-	return String(text ?? "").replace(/&(amp|lt|gt|quot|#39|#[xX]27|apos);/g,
-		m => COMMENT_ENTITY_MAP[m] || m);
-}
+// 评论内容原样入库（不做 HTML 转义），历史数据里残留的实体已一次性迁移回真实字符。
+// 展示时一律先用 textContent 写入，再只对文本做 @提及、:emoji:、链接三种渲染；
+// 不会把评论内容当 HTML 解析（标签保持字面量显示）。
 
 function parseCommentContent(content) {
 	const match = String(content || "").match(/^\[reply:(\d+)\]\s*/);
 	if (match) {
 		return {
 			parentId: parseInt(match[1]),
-			text: decodeCommentText(content.slice(match[0].length))
+			text: content.slice(match[0].length)
 		};
 	}
 	return {
 		parentId: null,
-		text: decodeCommentText(content || "")
+		text: content || ""
 	};
 }
 
@@ -97,6 +82,7 @@ async function renderComments(postId, container, comments, postAuthorId) {
 								</span>
 								<div class="commentChildren" data-children-of="${c.id}" style="width:100%"></div>`;
 			const contentEl = div.querySelector(".commentContent");
+			// 先按纯文本写入（不解析 HTML、不做实体转义），再渲染 @提及 / 表情 / 链接
 			contentEl.textContent = c._text || "";
 			parentEl.appendChild(div);
 			linkifyMentions(div);
@@ -423,4 +409,3 @@ async function deletePost(id) {
 		loadPosts(postPage);
 	};
 }
-

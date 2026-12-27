@@ -65,17 +65,24 @@ $("loginBtn").onclick = async () => {
 			pass: p
 		});
 		currentUser = data;
+		if (typeof loadMyPinnedIds === "function") loadMyPinnedIds();
 		localStorage.setItem("loginUser", data.id);
 		if (data.token) localStorage.setItem("token", data.token);
 		if (data.avatar) localStorage.setItem("forumAvatar", data.avatar);
 		if (data.name) localStorage.setItem("forumName_" + data.id, data.name);
 		showLoggedFeatures();
 		$("nav").classList.remove("hidden");
-		show("main");
-		renderPostFilters();
-		syncLayoutMode();
-		syncLayoutBtn();
-		loadFeedPage(1);
+		const hashPage = getHashPage();
+		if (hashPage && hashPage !== "welcomePage" && hashPage !== "registerPage") {
+			// 从 /forum/#editor 等深链跳到登录页的，登录成功后继续去原目标页
+			openHashPage(hashPage);
+		} else {
+			show("main");
+			renderPostFilters();
+			syncLayoutMode();
+			syncLayoutBtn();
+			loadFeedPage(1);
+		}
 		showLoginWelcome(data);
 	} catch (e) {
 		const msg = e.message;
@@ -99,7 +106,7 @@ document.addEventListener("click", e => {
 	if (target.closest("button") || target.closest("input") || target.closest("textarea") ||
 		target.closest(
 			"select") || target.closest(".postTag") || target.closest(".postTagChip") ||
-		target.closest(".shareBtnWrapper")) {
+			target.closest(".postMenuWrap")) {
 		e.preventDefault();
 		e.stopPropagation();
 		modal(t("guest_modal_title"));
@@ -142,7 +149,7 @@ async function submitNewPost() {
 	closeEmojiPicker();
 	let custom = $("customTag").value.trim();
 	let tag = custom || selectedTags[0] || null;
-	if (tag === "公告" && !isAdmin(currentUser)) {
+	if (tag === "公告" && !canPostAnnouncement(currentUser)) {
 		return modalText(t("post_announce_forbidden"));
 	}
 	txt = sanitizePostHtml(txt);
